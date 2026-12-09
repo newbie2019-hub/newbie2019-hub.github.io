@@ -1,0 +1,173 @@
+1:"$Sreact.fragment"
+2:I[25979,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],""]
+3:T24fc,<p>Most of the time, my coding agents don&#39;t need me.</p>
+<p>They need me for about ten seconds every twenty minutes. A question about a
+requirement, a command they want permission to run, a &quot;done — want me to keep
+going?&quot; The rest of the time they&#39;re reading files, running tests and writing
+code, and me sitting at the desk watching that happen adds nothing.</p>
+<p>For a while that was still where I sat, because that&#39;s where the terminal was.
+Step away and the agent finishes its task, asks its next question, and then
+waits — for an hour, if that&#39;s how long I&#39;m gone. Close the laptop lid and the
+session goes with it.</p>
+<p>So I changed the setup. The agents now live on one Mac at home and never stop
+when I leave. Wherever I am, the Herdr app on my phone is a window back into
+that same session: same panes, same agents, same scrollback. I can answer a
+question, approve a command, or hand an agent a whole new task — a fix for one
+of my apps, a small feature, the next item on the list — and keep moving.</p>
+<p>That means I&#39;m not only <em>unblocking</em> work from anywhere. I&#39;m doing it. Updates
+to my apps happen from wherever I am, not just from the chair at my desk.</p>
+<p>Two tools make that work, and neither of them is complicated.</p>
+<h2>The two pieces</h2>
+<p><strong><a href="https://herdr.dev">Herdr</a></strong> is a terminal workspace built for running coding
+agents. If you&#39;ve used tmux, the idea is familiar — panes and sessions that
+live in a background server, so they keep running when you close the terminal
+window. What herdr adds is that it <em>knows</em> the panes are agents. A sidebar shows
+each one as <strong>working</strong>, <strong>blocked</strong> (waiting on you), <strong>idle</strong> or <strong>done</strong>, and
+it can notify you when one finishes or needs an answer. That sidebar is the
+whole reason this works from a phone: I don&#39;t read five panes of output to find
+out who needs me. I look at one list.</p>
+<p><strong><a href="https://tailscale.com">Tailscale</a></strong> puts all your devices on one private
+network, wherever they physically are. My Mac at home and my phone on mobile
+data can reach each other as if they were on the same Wi-Fi — no port
+forwarding, no public IP, nothing on my router exposed to the internet. Each
+device gets a stable name, so I connect to <code>my-mac</code>, not to an address that
+changes every time I switch networks.</p>
+<p>Put them together and the shape is simple:</p>
+<ol>
+<li>Agents run in herdr, on the Mac.</li>
+<li>Tailscale makes the Mac reachable from anywhere I am.</li>
+<li>The Herdr mobile app (or herdr on another laptop) connects over SSH through
+Tailscale and picks up the session that was already running.</li>
+</ol>
+<p align="center"><img src="/img/herdr-tailscale/setup.svg" alt="Diagram of the setup: an iPhone running the Herdr app and any laptop connect through Tailscale over SSH to the Mac at home, where the herdr server keeps three coding agents running, one working, one blocked and one done." style="width:100%;height:auto;margin:2rem 0;border-radius:24px" /></p><h2>Setting it up</h2>
+<h3>1. Let the Mac accept SSH</h3>
+<p>On the Mac that runs the agents: <strong>System Settings → General → Sharing →
+Remote Login</strong>, and switch it on. That&#39;s the SSH server macOS already ships
+with.</p>
+<p>Then use keys instead of a password. From the device you&#39;ll connect <em>from</em>:</p>
+<pre><code class="language-bash">ssh-copy-id you@my-mac
+</code></pre>
+<p>Once a key works, turn password logins off completely on the Mac:</p>
+<pre><code class="language-bash">echo &quot;PasswordAuthentication no
+KbdInteractiveAuthentication no&quot; | sudo tee /etc/ssh/sshd_config.d/100-keys-only.conf
+</code></pre>
+<p>Remote Login answers on every network the Mac is connected to, not only
+Tailscale — so on café or office Wi-Fi it&#39;s worth knowing that keys-only is
+doing real work here.</p>
+<h3>2. Put every device on Tailscale</h3>
+<p>Install Tailscale on the Mac and on everything you want to connect from —
+phone, tablet, a second laptop — and sign in with the same account on each.
+That&#39;s the whole step. Run <code>tailscale status</code> on the Mac and every device shows
+up with its name.</p>
+<p>With MagicDNS (on by default for new tailnets), the Mac&#39;s machine name works as
+a hostname from any of those devices:</p>
+<pre><code class="language-bash">ssh you@my-mac
+</code></pre>
+<p>That works from home, from mobile data, from a network in another country.
+Tailscale works out the route; I don&#39;t have to think about it.</p>
+<h3>3. Run the agents in herdr</h3>
+<p>On the Mac:</p>
+<pre><code class="language-bash">brew install herdr   # or: curl -fsSL https://herdr.dev/install.sh | sh
+herdr
+</code></pre>
+<p>Open a pane per agent, start them, and give them their work. When you&#39;re done
+at the desk, detach with <kbd>ctrl</kbd>+<kbd>b</kbd> then <kbd>q</kbd>, or just
+close the terminal window. The herdr server keeps running in the background and
+so does every agent in it.</p>
+<p>If you keep separate things separate, named sessions help:</p>
+<pre><code class="language-bash">herdr session attach stackd
+herdr session list
+</code></pre>
+<h3>4. Keep the Mac awake</h3>
+<p>This is the step everyone forgets, and the first time it bites you is from
+somewhere far away. A sleeping Mac drops off the network and pauses every agent
+on it.</p>
+<p>I set mine never to sleep while it&#39;s on the charger, and let the display sleep
+as normal:</p>
+<pre><code class="language-bash">sudo pmset -c sleep 0
+</code></pre>
+<p><code>caffeinate -s</code> does the same for as long as it runs, if you&#39;d rather switch it
+on only when you leave.</p>
+<h2>Connecting from somewhere else</h2>
+<p><strong>From another laptop</strong>, herdr has a remote mode built in:</p>
+<pre><code class="language-bash">herdr --remote my-mac
+</code></pre>
+<p>The panes stay on the Mac — that&#39;s where the agents and the code are — and the
+laptop draws the interface over SSH. It feels local. Nothing has to be synced,
+cloned or set up on the laptop beyond herdr itself and an SSH key.</p>
+<p><strong>From my phone</strong>, I use the <a href="https://herdr.dev">Herdr mobile app</a> (iPhone and
+Android). It connects straight to the Mac over SSH — no account, no server in
+the middle — and because the phone is on Tailscale, <code>my-mac</code> is reachable
+whether I&#39;m on home Wi-Fi or mobile data. Add the Mac once with its Tailscale
+name and your SSH key, and from then on it&#39;s one tap.</p>
+<p>It isn&#39;t a squeezed-down terminal. I get the same session I left on the Mac:
+the sidebar showing which agent is working, blocked or done, and every pane
+with its history. I can open the one that&#39;s waiting, answer its question,
+approve what it wants to run, or start it on something new. Most of the time
+that&#39;s all an agent needs from me to keep shipping.</p>
+<p align="center"><img src="/img/herdr-tailscale/loop.svg" alt="Diagram of the loop: an agent works on the Mac, it needs me for a question or an approval, I open Herdr on my phone wherever I am, I answer or give it a new task, and it goes back to work." style="width:100%;height:auto;margin:2rem 0;border-radius:24px" /></p><h2>What this is good for, and what it isn&#39;t</h2>
+<p>It&#39;s good for exactly what I wanted: working on my apps from anywhere. A bug
+report comes in while I&#39;m out, and I can describe the fix to an agent from my
+phone and let it get started. A question an agent asks gets answered in a
+minute instead of whenever I&#39;m next home. The work keeps moving because I can
+reach it, not because I&#39;m sitting in front of it.</p>
+<p>It doesn&#39;t replace the desk for everything. Reading a big diff line by line on
+a phone is still miserable, and the review is the part I said I&#39;d <a href="/blog/my-development-workflow">never cut
+corners on</a>. So the split is simple: from the
+phone I make updates, steer, unblock and check progress; the careful review of
+anything large happens on a proper screen — and thanks to herdr, when I get
+there, everything is exactly where I left it.</p>
+<p>A few things worth knowing before you rely on it:</p>
+<ul>
+<li><strong>The Mac is the single point of failure.</strong> Power cut, macOS update, Wi-Fi
+drop at home — the agents stop. Herdr restores the layout when its server
+restarts, but a process that died is gone.</li>
+<li><strong>Anything that can open a terminal on that Mac can do anything you can.</strong> It
+holds your code, your keys and your logged-in agents. Keys only, a passcode on
+the phone, and remove old devices from the tailnet when you replace them.</li>
+<li><strong>Mobile data is fine.</strong> A terminal is mostly text, so even a weak connection
+is enough to answer a question.</li>
+</ul>
+<h2>Why I like this setup</h2>
+<p>What I like about it is how little there is. No cloud dev environment, no
+syncing code between machines, no subscription to keep the session alive
+somewhere else. One computer does the work. Everything else I own is a way of
+looking at it.</p>
+<p>The code never leaves the Mac. Neither do the agents. I&#39;m the one who moves
+around — and wherever that is, I can still work on my apps.</p>
+<p>If you&#39;re setting something like this up and get stuck, or you&#39;re building
+something and want a developer who works this way, <a href="/#contact">my inbox is
+open</a>.</p>
+6:X
+b:X
+b:C
+0:{"buildId":"hsC6Ow-AJ7guQaBge7mkS","data":[{"rsc":["$","$1","c",{"children":[["$","main",null,{"className":"shell py-16 md:py-24","children":["$","div",null,{"className":"mx-auto max-w-[82ch]","children":[["$","$L2",null,{"href":"/blog","className":"font-mono text-eyebrow uppercase text-muted transition-colors hover:text-accent","children":"← All posts"}],["$","article",null,{"className":"mt-12","children":[["$","header",null,{"className":"border-b border-line pb-10","children":[["$","h1",null,{"className":"font-display text-h2","children":"My Desk Is Wherever My Phone Is — Coding Anywhere with Herdr and Tailscale"}],["$","p",null,{"className":"mt-6 max-w-[60ch] text-body text-muted","children":"My coding agents run on one Mac at home. Herdr keeps them alive when I walk away, Tailscale lets me reach them from anywhere, and the Herdr mobile app means I can make updates and keep working on my apps from wherever I am. Here's the setup, step by step."}],["$","p",null,{"className":"mt-8 font-mono text-eyebrow uppercase text-muted","children":["December 9, 2026"," — ",8," min read"," — workflow · tools · ai · herdr · tailscale"]}]]}],["$","div",null,{"className":"prose prose-invert mt-12 max-w-none prose-headings:font-display prose-headings:tracking-tight prose-a:text-accent prose-code:text-accent prose-code:before:content-none prose-code:after:content-none prose-pre:border prose-pre:border-line prose-pre:bg-surface","dangerouslySetInnerHTML":{"__html":"$3"}}]]}]]}]}],null,"$L4"]}],"isPartial":"$@5","staleTime":"$6","varyParams":null},{"rsc":"$L7","isPartial":"$@8","staleTime":"$6","varyParams":null},{"rsc":"$L9","isPartial":"$@a","staleTime":"$6","varyParams":"$b"},{"rsc":"$Lc","isPartial":"$@d","staleTime":"$6","varyParams":"$b"},{"rsc":"$Le","isPartial":"$@f","staleTime":"$6","varyParams":null}],"isUpgradeableISRFallback":false,"a":"$@10","rootVaryParams":null,"needsRuntimeRequest":"$@11"}
+12:I[26266,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"OutletBoundary"]
+13:"$Sreact.suspense"
+15:I[26266,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"ViewportBoundary"]
+16:I[26266,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"MetadataBoundary"]
+17:I[82886,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"IconMark"]
+18:I[68223,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+19:I[16317,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+1b:I[86686,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],""]
+1c:I[86402,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+1d:I[20032,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+1e:I[27059,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+1f:I[84834,["/_next/static/chunks/3zktz-1ygh6sy.js","/_next/static/chunks/2hiz-2n-4pte8.js","/_next/static/chunks/217nwat98fguh.js"],"default"]
+:HL["/_next/static/chunks/2ni8jk0_s7oni.css","style"]
+4:["$","$L12",null,{"children":["$","$13",null,{"name":"Next.MetadataOutlet","children":"$@14"}]}]
+7:["$","$1","h",{"children":[null,["$","$L15",null,{"children":[["$","meta","0",{"charSet":"utf-8"}],["$","meta","1",{"name":"viewport","content":"width=device-width, initial-scale=1"}]]}],["$","div",null,{"hidden":true,"children":["$","$L16",null,{"children":["$","$13",null,{"name":"Next.Metadata","children":[["$","title","0",{"children":"My Desk Is Wherever My Phone Is — Coding Anywhere with Herdr and Tailscale — Yvan Sabay"}],["$","meta","1",{"name":"description","content":"My coding agents run on one Mac at home. Herdr keeps them alive when I walk away, Tailscale lets me reach them from anywhere, and the Herdr mobile app means I can make updates and keep working on my apps from wherever I am. Here's the setup, step by step."}],["$","link","2",{"rel":"icon","href":"/favicon.ico?favicon.2vob68tjqpejf.ico","sizes":"256x256","type":"image/x-icon"}],["$","$L17","3",{}]]}]}]}],["$","meta",null,{"name":"next-size-adjust","content":""}]]}]
+9:["$","$1","c",{"children":[null,["$","$L18",null,{"parallelRouterKey":"children","template":["$","$L19",null,{}]}]]}]
+c:["$","$1","c",{"children":[null,["$","$L18",null,{"parallelRouterKey":"children","template":["$","$L19",null,{}]}]]}]
+1a:["$","iframe",null,{"src":"https://www.googletagmanager.com/ns.html?id=GTM-KB5L5KQZ","height":"0","width":"0","style":{"display":"none","visibility":"hidden"}}]
+e:["$","$1","c",{"children":[[["$","link","0",{"rel":"stylesheet","href":"/_next/static/chunks/2ni8jk0_s7oni.css","precedence":"next"}],["$","script","script-0",{"src":"/_next/static/chunks/3zktz-1ygh6sy.js","async":true}],["$","script","script-1",{"src":"/_next/static/chunks/2hiz-2n-4pte8.js","async":true}],["$","script","script-2",{"src":"/_next/static/chunks/217nwat98fguh.js","async":true}]],["$","html",null,{"lang":"en","children":["$","body",null,{"className":"geist_a71539c9-module__T19VSG__variable geist_mono_8d43a2aa-module__8Li5zG__variable instrument_serif_3e32f36-module__-w2TMq__variable antialiased","children":[["$","noscript",null,{"children":"$1a"}],["$","$L1b",null,{"id":"gtm","strategy":"afterInteractive","children":"(function(w,d,s,l,i){w[l]=w[l]||[];w[l].push({'gtm.start':\nnew Date().getTime(),event:'gtm.js'});var f=d.getElementsByTagName(s)[0],\nj=d.createElement(s),dl=l!='dataLayer'?'&l='+l:'';j.async=true;j.src=\n'https://www.googletagmanager.com/gtm.js?id='+i+dl;f.parentNode.insertBefore(j,f);\n})(window,document,'script','dataLayer','GTM-KB5L5KQZ');"}],["$","$L1b",null,{"src":"https://www.googletagmanager.com/gtag/js?id=G-B13KR0C9W4","strategy":"afterInteractive"}],["$","$L1b",null,{"id":"ga4","strategy":"afterInteractive","children":"window.dataLayer = window.dataLayer || [];\nfunction gtag(){dataLayer.push(arguments);}\ngtag('js', new Date());\ngtag('config', 'G-B13KR0C9W4');"}],["$","$L1c",null,{}],["$","$L1d",null,{}],["$","$L1e",null,{}],["$","$L1f",null,{}],["$","$L18",null,{"parallelRouterKey":"children","template":["$","$L19",null,{}],"notFound":[[["$","title",null,{"children":"404: This page could not be found."}],["$","div",null,{"style":{"fontFamily":"system-ui,\"Segoe UI\",Roboto,Helvetica,Arial,sans-serif,\"Apple Color Emoji\",\"Segoe UI Emoji\"","height":"100vh","textAlign":"center","display":"flex","flexDirection":"column","alignItems":"center","justifyContent":"center"},"children":["$","div",null,{"children":[["$","style",null,{"dangerouslySetInnerHTML":{"__html":"body{color:#000;background:#fff;margin:0}.next-error-h1{border-right:1px solid rgba(0,0,0,.3)}@media (prefers-color-scheme:dark){body{color:#fff;background:#000}.next-error-h1{border-right:1px solid rgba(255,255,255,.3)}}"}}],["$","h1",null,{"className":"next-error-h1","style":{"display":"inline-block","margin":"0 20px 0 0","padding":"0 23px 0 0","fontSize":24,"fontWeight":500,"verticalAlign":"top","lineHeight":"49px"},"children":404}],["$","div",null,{"style":{"display":"inline-block"},"children":["$","h2",null,{"style":{"fontSize":14,"fontWeight":400,"lineHeight":"49px","margin":0},"children":"This page could not be found."}]}]]}]}]],[]]}]]}]}]]}]
+14:null
+11:true
+6:300
+6:C
+10:0
+8:"$undefined"
+a:"$undefined"
+d:"$undefined"
+f:"$undefined"
+5:"$undefined"
